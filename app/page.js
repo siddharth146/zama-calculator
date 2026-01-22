@@ -1,19 +1,23 @@
 "use client";
+
 import { useEffect, useState } from "react";
 
 const TOTAL_SUPPLY = 10_000_000_000; // 10B ZAMA
 
 export default function Home() {
-  const [price, setPrice] = useState(null);
-  const [tokens, setTokens] = useState("");
-  const [investment, setInvestment] = useState("");
+  const [investment, setInvestment] = useState(300);
+  const [bidPrice, setBidPrice] = useState(0.03);
+  const [clearingPrice, setClearingPrice] = useState(0.025);
+  const [tokensReceived, setTokensReceived] = useState(10000);
+  const [binancePrice, setBinancePrice] = useState(null);
 
+  // 🔄 Auto-refresh Binance pre-market price
   useEffect(() => {
     const fetchPrice = () => {
       fetch("https://fapi.binance.com/fapi/v1/premiumIndex?symbol=ZAMAUSDT")
         .then(res => res.json())
-        .then(data => setPrice(Number(data.markPrice)))
-        .catch(() => setPrice(null));
+        .then(data => setBinancePrice(Number(data.markPrice)))
+        .catch(() => setBinancePrice(null));
     };
 
     fetchPrice();
@@ -21,73 +25,92 @@ export default function Home() {
     return () => clearInterval(interval);
   }, []);
 
-  const totalSellingPrice =
-    tokens && price ? tokens * price : 0;
+  // 🔢 Calculations
+  const allocatedCost =
+    bidPrice >= clearingPrice
+      ? tokensReceived * clearingPrice
+      : 0;
+
+  const refund =
+    bidPrice < clearingPrice
+      ? investment
+      : Math.max(investment - allocatedCost, 0);
+
+  const totalSellValue =
+    binancePrice && bidPrice >= clearingPrice
+      ? tokensReceived * binancePrice
+      : 0;
 
   const profit =
-    investment ? totalSellingPrice - investment : 0;
+    bidPrice >= clearingPrice
+      ? totalSellValue + refund - investment
+      : refund - investment;
 
   const fdv =
-    price ? price * TOTAL_SUPPLY : 0;
+    binancePrice ? binancePrice * TOTAL_SUPPLY : 0;
 
   return (
     <main style={styles.container}>
-      <h1 style={styles.title}>ZAMA Futures Calculator</h1>
-
-      <p style={styles.subtext}>
-        Live Futures Price:{" "}
-        <span style={styles.neon}>
-          {price ? `$${price}` : "Loading..."}
-        </span>
-      </p>
-
-      <input
-        type="number"
-        placeholder="Investment Value (USDT)"
-        value={investment}
-        onChange={e => setInvestment(e.target.value)}
-        style={styles.input}
-      />
-
-      <input
-        type="number"
-        placeholder="ZAMA Tokens You Have"
-        value={tokens}
-        onChange={e => setTokens(e.target.value)}
-        style={styles.input}
-      />
+      <h1 style={styles.title}>ZAMA Auction Calculator 🔥</h1>
 
       <div style={styles.card}>
-        <p>
-          💵 Total Selling Price<br />
-          <span style={styles.value}>
-            ${totalSellingPrice.toFixed(2)}
-          </span>
-        </p>
+        <label>Investment ($)</label>
+        <input
+          style={styles.input}
+          type="number"
+          value={investment}
+          onChange={e => setInvestment(Number(e.target.value))}
+        />
 
-        <p>
-          🟢 Profit<br />
-          <span
-            style={{
-              ...styles.value,
-              color: profit >= 0 ? "#00ff9c" : "#ff4d4d"
-            }}
-          >
-            ${profit.toFixed(2)}
-          </span>
-        </p>
+        <label>Your Bid Price ($)</label>
+        <input
+          style={styles.input}
+          type="number"
+          step="0.0001"
+          value={bidPrice}
+          onChange={e => setBidPrice(Number(e.target.value))}
+        />
 
-        <p>
-          🏦 FDV<br />
-          <span style={styles.value}>
-            ${(fdv / 1_000_000).toFixed(2)}M
-          </span>
-        </p>
+        <label>Expected Clearing Price ($)</label>
+        <input
+          style={styles.input}
+          type="number"
+          step="0.0001"
+          value={clearingPrice}
+          onChange={e => setClearingPrice(Number(e.target.value))}
+        />
+
+        <label>Tokens Received</label>
+        <input
+          style={styles.input}
+          type="number"
+          value={tokensReceived}
+          onChange={e => setTokensReceived(Number(e.target.value))}
+        />
       </div>
 
-      <p style={styles.footer}>
-        Auto refresh every 2s · FDV based on 10B supply
-      </p>
+      <div style={styles.card}>
+        <p>Binance Pre-Price: <b>${binancePrice?.toFixed(4) || "—"}</b></p>
+        <p>Allocated Cost: <b>${allocatedCost.toFixed(2)}</b></p>
+        <p>Refund: <b>${refund.toFixed(2)}</b></p>
+        <p>Total Sell Value: <b>${totalSellValue.toFixed(2)}</b></p>
+        <p style={{ color: profit >= 0 ? "#00ff9c" : "#ff4d4d" }}>
+          Profit: <b>${profit.toFixed(2)}</b>
+        </p>
+        <p>FDV @ Binance Price: <b>${fdv.toLocaleString()}</b></p>
+      </div>
+
+      <footer style={styles.footer}>
+        Made by{" "}
+        <a
+          href="https://x.com/aizen0x5"
+          target="_blank"
+          rel="noopener noreferrer"
+          style={styles.twitter}
+        >
+          aizen0x5
+        </a>
+      </footer>
     </main>
   );
 }
@@ -95,53 +118,45 @@ export default function Home() {
 const styles = {
   container: {
     minHeight: "100vh",
-    background: "#050b14",
-    color: "#e5f6ff",
-    padding: 24,
-    maxWidth: 420,
-    margin: "0 auto",
-    fontFamily: "Inter, system-ui"
+    background: "#000",
+    color: "#fff",
+    padding: "40px",
+    fontFamily: "Inter, sans-serif",
   },
   title: {
+    textAlign: "center",
     color: "#00eaff",
-    textAlign: "center",
-    marginBottom: 10
-  },
-  subtext: {
-    textAlign: "center",
-    fontSize: 14,
-    marginBottom: 20
-  },
-  neon: {
-    color: "#00ff9c",
-    fontWeight: "bold"
-  },
-  input: {
-    width: "100%",
-    padding: 12,
-    marginBottom: 12,
-    borderRadius: 8,
-    border: "1px solid #0ff",
-    background: "#020710",
-    color: "#e5f6ff",
-    outline: "none"
+    marginBottom: "30px",
+    fontSize: "28px",
   },
   card: {
-    marginTop: 20,
-    padding: 16,
-    borderRadius: 12,
-    background: "linear-gradient(145deg, #07162a, #020814)",
-    boxShadow: "0 0 20px rgba(0,255,255,0.15)"
+    maxWidth: "440px",
+    margin: "22px auto",
+    background: "#0f0f0f",
+    padding: "24px",
+    borderRadius: "14px",
+    display: "grid",
+    gap: "14px",
+    boxShadow: "0 0 25px rgba(0,234,255,0.08)",
   },
-  value: {
-    fontSize: 20,
-    fontWeight: "bold",
-    color: "#00eaff"
+  input: {
+    height: "48px",
+    padding: "0 14px",
+    fontSize: "16px",
+    borderRadius: "8px",
+    border: "1px solid #333",
+    background: "#111",
+    color: "#fff",
   },
   footer: {
+    marginTop: "50px",
     textAlign: "center",
-    fontSize: 12,
-    opacity: 0.6,
-    marginTop: 20
-  }
+    fontSize: "14px",
+    color: "#888",
+  },
+  twitter: {
+    color: "#00eaff",
+    fontWeight: "600",
+    textDecoration: "none",
+  },
 };
